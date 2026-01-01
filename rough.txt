@@ -1,0 +1,266 @@
+synthetic-monitoring
+│
+├── pom.xml
+├── logs/
+│   └── synthetic/
+│       └── synthetic.log
+│
+└── src
+    └── main
+        ├── java
+        │   └── com
+        │       └── synthetic
+        │           └── monitoring
+        │
+        │               ├── SyntheticMonitoringApplication.java
+        │
+        │               ├── controller
+        │               │   └── SyntheticTestController.java
+        │
+        │               ├── service
+        │               │   ├── SyntheticTestService.java
+        │               │   ├── ExecutionService.java
+        │               │   ├── AssertionService.java
+        │               │   └── AlertService.java
+        │
+        │               ├── quartz                👈 NEW (IMPORTANT)
+        │               │   ├── QuartzJobConfig.java
+        │               │   ├── QuartzSchedulerService.java
+        │               │   ├── SyntheticHttpJob.java
+        │               │   └── JobDataKeys.java
+        │
+        │               ├── runner
+        │               │   └── HttpRunner.java
+        │
+        │               ├── assertion
+        │               │   ├── AssertionEvaluator.java
+        │               │   └── evaluators
+        │               │       ├── StatusCodeEvaluator.java
+        │               │       ├── ResponseTimeEvaluator.java
+        │               │       ├── BodyContainsEvaluator.java
+        │               │       └── HeaderExistsEvaluator.java
+        │
+        │               ├── alert
+        │               │   └── LogAlertPublisher.java
+        │
+        │               ├── repository
+        │               │   ├── SyntheticTestRepository.java
+        │               │   ├── HttpRequestRepository.java
+        │               │   ├── AssertionRepository.java
+        │               │   ├── ScheduleRepository.java
+        │               │   ├── RetryPolicyRepository.java
+        │               │   └── ExecutionResultRepository.java
+        │
+        │               ├── model
+        │               │   ├── entity
+        │               │   │   ├── SyntheticTestEntity.java
+        │               │   │   ├── HttpRequestEntity.java
+        │               │   │   ├── AssertionEntity.java
+        │               │   │   ├── ScheduleEntity.java
+        │               │   │   ├── RetryPolicyEntity.java
+        │               │   │   └── ExecutionResultEntity.java
+        │               │   │
+        │               │   ├── dto
+        │               │   │   ├── SingleHttpTestRequest.java
+        │               │   │   ├── HttpRequestDto.java
+        │               │   │   ├── AssertionDto.java
+        │               │   │   ├── ScheduleDto.java
+        │               │   │   ├── RetryDto.java
+        │               │   │   └── ExecutionResultDto.java
+        │               │   │
+        │               │   └── enums
+        │               │       ├── TestType.java
+        │               │       ├── HttpMethodType.java
+        │               │       ├── AssertionType.java
+        │               │       ├── AssertionOperator.java
+        │               │       └── TestStatus.java
+        │
+        │               ├── config
+        │               │   ├── RestClientConfig.java
+        │               │   └── JacksonConfig.java
+        │
+        │               └── util
+        │                   ├── JsonLogUtil.java
+        │                   ├── TimeUtil.java
+        │                   └── RetryUtil.java
+        │
+        └── resources
+            ├── application.properties
+            └── log4j2.xml
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Full Flow Diagram
+
+
+Controller Layer
+┌───────────────────────────────────────────────┐
+│  controller/                                   │
+│                                               │
+│  SyntheticTestController.java                 │
+│      • Receives REST API requests             │
+│      • Calls SyntheticTestService            │
+│                                               │
+│  ExecutionController.java                     │
+│      • Fetch execution history from DB       │
+│                                               │
+│  HealthController.java                        │
+│      • Health check                           │
+└───────────────────────────────────────────────┘
+                       │
+                       ▼
+Service Layer
+┌───────────────────────────────────────────────┐
+│  service/                                      │
+│                                               │
+│  SyntheticTestService.java                     │
+│      • Creates/updates/deletes tests          │
+│      • Schedules Quartz jobs for execution    │
+│                                               │
+│  ExecutionService.java                         │
+│      • Executes single HTTP tests             │
+│      • Calls HttpRunner                        │
+│      • Calls AssertionService for assertions │
+│      • Calls AlertService on failure          │
+│      • Calls SyntheticLogService for logging │
+│                                               │
+│  AssertionService.java                         │
+│      • Evaluates assertions on response      │
+│                                               │
+│  AlertService.java                             │
+│      • Sends alerts (Slack, Email, Webhook)  │
+└───────────────────────────────────────────────┘
+                       │
+                       ▼
+Quartz Scheduler Layer
+┌───────────────────────────────────────────────┐
+│  quartz/                                       │
+│                                               │
+│  SyntheticHttpJob.java                         │
+│      • Quartz job triggered by scheduler      │
+│      • Calls ExecutionService.executeSingleHttpTest() │
+│                                               │
+│  QuartzConfig.java                             │
+│      • Quartz thread pool & cluster config    │
+└───────────────────────────────────────────────┘
+                       │
+                       ▼
+Runner Layer
+┌───────────────────────────────────────────────┐
+│  runner/                                       │
+│                                               │
+│  HttpRunner.java                               │
+│      • Executes HTTP requests                 │
+│      • Builds HttpRunnerResult (response + structured request info) │
+│                                               │
+│  HttpClientExecutor.java                       │
+│      • WebClient calls                        │
+│      • Handles HTTP method, headers, params  │
+│      • Timeout and network error handling     │
+│                                               │
+│  HttpRunnerResult.java                          │
+│      • Wrapper for HttpRunnerResponse + structured request info │
+│                                               │
+│  HttpRunnerResponse.java                        │
+│      • Contains HTTP response data (status, body, latency) │
+└───────────────────────────────────────────────┘
+                       │
+                       ▼
+Logging Layer
+┌───────────────────────────────────────────────┐
+│  log/                                          │
+│                                               │
+│  SyntheticLogService.java                      │
+│      • Logs structured JSON                   │
+│      • Uses JsonMaskUtil to mask headers      │
+│      • Stores logs to file / DB for aggregator │
+└───────────────────────────────────────────────┘
+                       │
+                       ▼
+Retry Layer
+┌───────────────────────────────────────────────┐
+│  retry/                                        │
+│                                               │
+│  RetryAwareExecutionService.java              │
+│      • Wraps ExecutionService execution      │
+│      • Handles retries on network/5xx errors │
+│      • Calls ExecutionService.executeSingleHttpTest() │
+└───────────────────────────────────────────────┘
+                       │
+                       ▼
+Config Layer
+┌───────────────────────────────────────────────┐
+│  config/                                       │
+│                                               │
+│  WebClientConfig.java                           │
+│      • Provides WebClient.Builder bean        │
+│                                               │
+│  JacksonConfig.java                             │
+│      • Provides ObjectMapper for JSON serialization │
+│                                               │
+│  AsyncConfig.java                               │
+│      • Enables @Async (optional alerts/webhooks) │
+└───────────────────────────────────────────────┘
+                       │
+                       ▼
+Utility Layer
+┌───────────────────────────────────────────────┐
+│  util/                                         │
+│                                               │
+│  UuidUtil.java                                 │
+│      • Generate/validate UUIDs                │
+│                                               │
+│  TimeUtil.java                                 │
+│      • ISO timestamp formatting               │
+│                                               │
+│  JsonMaskUtil.java                             │
+│      • Mask headers (auth)                     │
+│      • Convert object → JSON safely           │
+└───────────────────────────────────────────────┘
+                       │
+                       ▼
+Repository / DB Layer
+┌───────────────────────────────────────────────┐
+│  repository/                                   │
+│                                               │
+│  ExecutionResultRepository.java               │
+│      • Persist execution results (status, response, latency) │
+│                                               │
+│  HttpRequestRepository.java                    │
+│      • Store HTTP request configurations     │
+└───────────────────────────────────────────────┘
+
+
+
+
+
+
+Frontend (form) 
+     ↓ (POST JSON)
+Controller → SyntheticTestService 
+     ↓ (save in DB)
+Postgres (SyntheticTest table)
+     ↓ (Quartz schedules jobs)
+Quartz → SyntheticHttpJob
+     ↓
+ExecutionService → HttpRunner → HttpClientExecutor
+     ↓
+Response → AssertionService → evaluate
+     ↓
+SyntheticLogService → build structured JSON
+     ↓
+Log4j2.json → logs/synthetic.log
+     ↓
+(optional) → Aggregator service
